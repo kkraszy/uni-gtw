@@ -15,6 +15,7 @@
 #include "esp_wifi.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "wifi_defaults.h" /* generated: build-time default Wi-Fi */
 
 #include "webserver.h"
 
@@ -70,6 +71,24 @@ static esp_err_t nvs_save_credentials(const char *ssid, const char *pass)
         err = nvs_commit(h);
     nvs_close(h);
     return err;
+}
+
+esp_err_t wifi_manager_get_saved_credentials(char *ssid, size_t ssid_len,
+                                             char *pass, size_t pass_len)
+{
+    char s[33] = {0}, p[65] = {0};
+    esp_err_t err = nvs_load_credentials(s, p);
+    if (err != ESP_OK) return err;
+    snprintf(ssid, ssid_len, "%s", s);
+    snprintf(pass, pass_len, "%s", p);
+    return ESP_OK;
+}
+
+esp_err_t wifi_manager_store_credentials(const char *ssid, const char *password)
+{
+    if (!ssid || strlen(ssid) == 0 || strlen(ssid) > 32) return ESP_ERR_INVALID_ARG;
+    if (!password || strlen(password) > 63)               return ESP_ERR_INVALID_ARG;
+    return nvs_save_credentials(ssid, password);
 }
 
 esp_err_t wifi_manager_clear_credentials(void)
@@ -234,6 +253,16 @@ esp_err_t wifi_manager_init(void)
         snprintf(s_ssid, sizeof(s_ssid), "%s", ssid);
         snprintf(s_pass, sizeof(s_pass), "%s", pass);
         ESP_LOGI(TAG, "Loaded credentials for \"%s\"", s_ssid);
+        return start_sta_mode(s_ssid, s_pass);
+    }
+
+    /* Build-time default network (-DUNIGTW_WIFI_SSID=..., see main/CMakeLists.txt).
+     * Not written to NVS, so the web UI / restore can still override it; on
+     * repeated failures the boot-failure logic falls back to the setup AP. */
+    if (strlen(UNIGTW_DEFAULT_WIFI_SSID) > 0) {
+        snprintf(s_ssid, sizeof(s_ssid), "%s", UNIGTW_DEFAULT_WIFI_SSID);
+        snprintf(s_pass, sizeof(s_pass), "%s", UNIGTW_DEFAULT_WIFI_PASSWORD);
+        ESP_LOGI(TAG, "No saved credentials, using build-time default \"%s\"", s_ssid);
         return start_sta_mode(s_ssid, s_pass);
     }
 

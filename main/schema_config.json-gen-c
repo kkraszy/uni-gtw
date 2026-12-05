@@ -192,3 +192,16 @@ struct gateway_config_t {
     bool prometheus_enable;
     cosmo_channel_t channels[];
 }
+
+// Wi-Fi credentials carried by /api/backup and accepted by /api/restore.
+// They live in NVS (namespace "wifi"), not in config.json.
+struct wifi_credentials_t {
+    sstr_t ssid;
+    sstr_t password;
+}
+
+// Fields of a backup file that are not part of gateway_config_t.
+// Parsed from the /api/restore body next to the config (unknown keys are skipped).
+struct backup_extras_t {
+    optional wifi_credentials_t wifi;
+}

@@ -70,3 +70,4 @@ main/web/node_modules
 __cmake_systeminformation
 
 .vscode
+.wifi-config

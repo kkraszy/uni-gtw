@@ -60,6 +60,35 @@ Requirements:
     ```
 6. The firmware should be running on the device. By default it will create an open Wi-Fi network called `UNI-GTW` which you can use to connect the device to your home network. When connected to the devices netowrk navigate to `http://192.168.1.4` to access the web interface. You should be prompted for your Wi-Fi credentials there.
 
+### Default Wi-Fi at build time
+
+To skip the setup AP after a full flash erase, put the network in `.wifi-config` in the
+project root (git-ignored, keep it `chmod 600`):
+
+```
+ssid=MyNet
+pass=secret
+```
+
+or pass it explicitly (takes precedence over the file):
+
+```bash
+idf.py --preset esp32s3 -DUNIGTW_WIFI_SSID="MyNet" -DUNIGTW_WIFI_PASSWORD="secret" build
+```
+
+The values are used only when no credentials are saved in NVS (credentials set in the
+web UI or restored from a backup take precedence). `-D` values stay in the build directory's
+CMake cache for later builds; pass `-DUNIGTW_WIFI_SSID=""` to fall back to the file.
+The password is compiled into the image, so never publish such a build.
+
+### Backup / restore
+
+`GET /api/backup` returns the config, the channels (with rolling-code counters) and the
+saved Wi-Fi credentials (`"wifi": {"ssid", "password"}`, plain text).
+`POST /api/restore` with that file writes the config, saves the Wi-Fi credentials to NVS
+and reboots. Restoring an old backup sets the rolling-code counters back; bump them
+first, or the motors ignore the gateway until the counters catch up.
+
 ## License
 
 [GPLv3](./LICENSE)

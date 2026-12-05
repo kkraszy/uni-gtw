@@ -787,6 +787,32 @@ static esp_err_t backup_get_handler(httpd_req_t *req)
     json_marshal_gateway_config_t(&g_config, json);
     config_unlock();
 
+    /* Append the Wi-Fi credentials (kept in NVS, not in config.json) so a
+     * restore after a full flash erase brings the gateway back on the network.
+     * Note: the backup then holds the Wi-Fi password in plain text. */
+    char ssid[33] = {0}, pass[65] = {0};
+    size_t len = sstr_length(json);
+    if (wifi_manager_get_saved_credentials(ssid, sizeof(ssid), pass, sizeof(pass)) == ESP_OK &&
+        ssid[0] && len > 0 && sstr_cstr(json)[len - 1] == '}') {
+        struct wifi_credentials_t wifi;
+        wifi_credentials_t_init(&wifi);
+        wifi.ssid     = sstr(ssid);
+        wifi.password = sstr(pass);
+        sstr_t wifi_json = sstr_new();
+        json_marshal_wifi_credentials_t(&wifi, wifi_json);
+        wifi_credentials_t_clear(&wifi);
+
+        sstr_t out = sstr_new();
+        sstr_append_of(out, sstr_cstr(json), len - 1);
+        sstr_append_cstr(out, ",\"wifi\":");
+        sstr_append(out, wifi_json);
+        sstr_append_cstr(out, "}");
+        sstr_free(wifi_json);
+        sstr_free(json);
+        json = out;
+    }
+    memset(pass, 0, sizeof(pass));
+
     httpd_resp_set_type(req, "application/json");
     httpd_resp_send(req, sstr_cstr(json), (ssize_t)sstr_length(json));
     sstr_free(json);
@@ -809,24 +835,40 @@ static esp_err_t restore_post_handler(httpd_req_t *req)
         return ESP_OK;
     }
 
-    /* Write the body directly to the config file — it will be loaded on next boot. */
-    FILE *f = fopen("/littlefs/config.json", "w");
-    if (!f) {
-        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "write failed");
+    /* Read the whole body: besides the config it may carry Wi-Fi credentials. */
+    char *body = malloc((size_t)req->content_len + 1);
+    if (!body) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "OOM");
         return ESP_OK;
     }
-
-    char chunk[256];
-    int remaining = req->content_len;
-    bool write_ok = true;
-    while (remaining > 0) {
-        int to_read = remaining < (int)sizeof(chunk) ? remaining : (int)sizeof(chunk);
-        int got = httpd_req_recv(req, chunk, to_read);
-        if (got <= 0) { write_ok = false; break; }
-        if (fwrite(chunk, 1, (size_t)got, f) != (size_t)got) { write_ok = false; break; }
-        remaining -= got;
+    int total = 0;
+    while (total < req->content_len) {
+        int got = httpd_req_recv(req, body + total, req->content_len - total);
+        if (got <= 0) { free(body); return got == 0 ? ESP_OK : ESP_FAIL; }
+        total += got;
     }
-    fclose(f);
+    body[total] = '\0';
+
+    /* Wi-Fi credentials go to NVS. The "wifi" key stays in config.json, where
+     * the config loader skips it; it disappears on the next config save. */
+    struct backup_extras_t extras;
+    backup_extras_t_init(&extras);
+    sstr_t body_s = sstr_of(body, (size_t)total);
+    if (json_unmarshal_backup_extras_t(body_s, &extras) == 0 && extras.has_wifi &&
+        extras.wifi.ssid && sstr_length(extras.wifi.ssid) > 0) {
+        const char *wpass = extras.wifi.password ? sstr_cstr(extras.wifi.password) : "";
+        esp_err_t werr = wifi_manager_store_credentials(sstr_cstr(extras.wifi.ssid), wpass);
+        ESP_LOGI(TAG, "Restore: Wi-Fi credentials for \"%s\" %s",
+                 sstr_cstr(extras.wifi.ssid), werr == ESP_OK ? "saved" : "NOT saved");
+    }
+    backup_extras_t_clear(&extras);
+    sstr_free(body_s);
+
+    /* Write the config — it will be loaded on next boot. */
+    FILE *f = fopen("/littlefs/config.json", "w");
+    bool write_ok = f && fwrite(body, 1, (size_t)total, f) == (size_t)total;
+    if (f) fclose(f);
+    free(body);
 
     if (!write_ok) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "write failed");
