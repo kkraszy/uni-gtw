@@ -30,3 +30,13 @@ body,
   animation: hourglass-flip 10s linear infinite;
   transform-origin: center;
 }
+
+/* Indeterminate progress bar for a moving blind */
+@keyframes slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}

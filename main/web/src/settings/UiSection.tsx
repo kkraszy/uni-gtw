@@ -31,6 +31,34 @@ export function UiSection({ settings, onChange }: Props) {
         </select>
       </div>
 
+      {/* Control tab view */}
+      <div>
+        <FieldLabel>{m.ui_control_view_label()}</FieldLabel>
+        <div class="grid grid-cols-2 gap-2">
+          {(["simple", "advanced"] as const).map((v) => (
+            <label
+              key={v}
+              class={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm cursor-pointer select-none ${
+                settings.control_view === v
+                  ? "border-blue-500 bg-blue-950/50 text-blue-200"
+                  : "border-zinc-700 text-zinc-300 hover:border-zinc-500"
+              }`}
+            >
+              <input
+                type="radio"
+                name="control_view"
+                value={v}
+                checked={settings.control_view === v}
+                onChange={() => onChange({ ...settings, control_view: v })}
+                class="sr-only"
+              />
+              {v === "simple" ? m.ui_control_view_simple() : m.ui_control_view_advanced()}
+            </label>
+          ))}
+        </div>
+        <p class="text-zinc-500 text-xs mt-1.5 leading-relaxed">{m.ui_control_view_hint()}</p>
+      </div>
+
       {/* Security */}
       <SubSection title={m.ui_password_section()}>
         <label class="flex items-center gap-2 cursor-pointer select-none">

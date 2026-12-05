@@ -111,7 +111,7 @@ function AppInner() {
       setStatus(null);
       lastStatusTimeRef.current = 0;
     } else if (readyState === ReadyState.CLOSED) {
-      setLines((prev) => [...prev, "[disconnected]"]);
+      setLines((prev) => [...prev, m.console_disconnected()]);
       setStatus(null);
     }
   }, [readyState]);
@@ -149,7 +149,7 @@ function AppInner() {
   );
 
   return (
-    <div class="flex flex-col h-full bg-zinc-950 text-zinc-100 font-mono">
+    <div class="flex flex-col h-full bg-zinc-950 text-zinc-100 font-sans">
       <TopBar
         status={status}
         connected={connected}

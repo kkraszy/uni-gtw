@@ -59,6 +59,17 @@ function GpioInput({
   );
 }
 
+/** Translated preset description; presets added in firmware later fall back to its text. */
+function presetDescription(id: string, fallback: string): string {
+  switch (id) {
+    case "heltec_v4":
+      return m.hw_preset_desc_heltec_v4();
+    case "xiao_esp32s3_wio_sx1262":
+      return m.hw_preset_desc_xiao_esp32s3_wio_sx1262();
+    default:
+      return fallback;
+  }
+}
 export function HardwareSection({ settings, presets, onChange }: Props) {
   const radioSectionRef = useRef<HTMLDivElement>(null);
 
@@ -106,7 +117,9 @@ export function HardwareSection({ settings, presets, onChange }: Props) {
         </select>
         {selectedPreset && (
           <div class="mt-3 rounded border border-zinc-700 bg-zinc-900/60 px-3 py-2 text-xs text-zinc-300">
-            <p class="text-zinc-100 font-medium">{selectedPreset.description}</p>
+            <p class="text-zinc-100 font-medium">
+              {presetDescription(selectedPreset.id, selectedPreset.description)}
+            </p>
             <p class="mt-2 font-mono text-zinc-400">
               {selectedPreset.hardware.type.toUpperCase()} | MISO{" "}
               {selectedPreset.hardware.gpio_miso} | MOSI {selectedPreset.hardware.gpio_mosi} | SCK{" "}

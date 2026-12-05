@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "preact/hooks";
 import { AuthContext } from "../AuthContext";
 import { m } from "../paraglide/messages.js";
+import { setLocale } from "../paraglide/runtime.js";
 import { Button } from "../ui/Button";
 import { PageLoader } from "../ui/PageLoader";
 import { UiSection } from "./UiSection";
@@ -17,7 +18,7 @@ import type {
 } from "./types";
 
 export function Settings() {
-  const { password } = useContext(AuthContext);
+  const { password, language, setControlView } = useContext(AuthContext);
   const [draft, setDraft] = useState<SettingsData | null>(null);
   const [presets, setPresets] = useState<HardwarePresetInfo[]>([]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("loading");
@@ -65,6 +66,12 @@ export function Settings() {
           data.web_password = "***UNCHANGED***";
         }
         setDraft(data);
+        setControlView(data.control_view === "simple" ? "simple" : "advanced");
+        // The UI language is fixed at startup (paraglide), so reload to apply a change.
+        if (data.language && data.language !== language) {
+          setLocale(data.language);
+          return;
+        }
         setSaveStatus("saved");
         setTimeout(() => setSaveStatus("idle"), 2500);
       })

@@ -50,6 +50,7 @@ export interface SettingsData {
   web_password_enabled: boolean;
   web_password: string;
   language: "en" | "pl";
+  control_view: "advanced" | "simple";
   prometheus_enable: boolean;
 }
 

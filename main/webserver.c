@@ -679,6 +679,7 @@ static void apply_settings_from_buf(const char *buf, int len)
     JSON_GEN_C_FIELD_MASK_SET(mask, gateway_config_t_FIELD_web_password_enabled);
     JSON_GEN_C_FIELD_MASK_SET(mask, gateway_config_t_FIELD_web_password);
     JSON_GEN_C_FIELD_MASK_SET(mask, gateway_config_t_FIELD_language);
+    JSON_GEN_C_FIELD_MASK_SET(mask, gateway_config_t_FIELD_control_view);
     JSON_GEN_C_FIELD_MASK_SET(mask, gateway_config_t_FIELD_prometheus_enable);
 
     /* Save previous password before unmarshal overwrites it */
@@ -896,6 +897,7 @@ static esp_err_t info_get_handler(httpd_req_t *req)
     config_lock();
     info.web_password_enabled = g_config.web_password_enabled;
     info.language = g_config.language;
+    info.control_view = g_config.control_view;
     info.hostname = sstr_dup(g_config.hostname);
     info.chip = sstr(CONFIG_IDF_TARGET);
     if (has_header) {

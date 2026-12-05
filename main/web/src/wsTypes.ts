@@ -3,6 +3,7 @@ import { Channel } from "./channelTypes";
 export interface InfoResponse {
   web_password_enabled: boolean;
   language: string;
+  control_view?: "advanced" | "simple";
   web_password_valid?: boolean | null;
   hostname?: string;
   chip?: string;

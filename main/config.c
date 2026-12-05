@@ -114,6 +114,7 @@ void config_init(void)
     g_config.hardware.gpio_status_led        = -1;
 
     g_config.language             = language_t_en;
+    g_config.control_view         = control_view_t_advanced;
     g_config.web_password_enabled = 0;
     g_config.web_password         = sstr("");
 

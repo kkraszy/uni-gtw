@@ -1,9 +1,10 @@
 import { useEffect, useState } from "preact/hooks";
 import { ComponentChildren } from "preact";
-import { AuthContext } from "./AuthContext";
+import { AuthContext, ControlView } from "./AuthContext";
 import { PasswordModal } from "./PasswordModal";
 import { InfoResponse } from "./wsTypes";
 import { setLocale } from "./paraglide/runtime.js";
+import { m } from "./paraglide/messages.js";
 
 const STORAGE_KEY = "uni_gtw_password";
 
@@ -17,6 +18,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
   const [status, setStatus] = useState<Status>("checking");
   const [password, setPassword] = useState<string | null>(null);
   const [language, setLanguage] = useState("en");
+  const [controlView, setControlView] = useState<ControlView>("advanced");
   const [hostname, setHostname] = useState("");
   const [chip, setChip] = useState("");
   const [version, setVersion] = useState("");
@@ -32,6 +34,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
         const lang = (info.language ?? "en") as "en" | "pl";
         setLocale(lang);
         setLanguage(lang);
+        setControlView(info.control_view === "simple" ? "simple" : "advanced");
         setHostname(info.hostname ?? "");
         setChip(info.chip ?? "");
         setVersion(info.app_version ?? "");
@@ -71,8 +74,8 @@ export function AuthGuard({ children }: AuthGuardProps) {
 
   if (status === "checking") {
     return (
-      <div class="flex items-center justify-center h-screen bg-zinc-950 text-zinc-500 text-sm font-mono">
-        Connecting…
+      <div class="flex items-center justify-center h-screen bg-zinc-950 text-zinc-500 text-sm">
+        {m.ws_connecting()}
       </div>
     );
   }
@@ -83,7 +86,16 @@ export function AuthGuard({ children }: AuthGuardProps) {
 
   return (
     <AuthContext.Provider
-      value={{ password, language, hostname, chip, version, onLogout: handleLogout }}
+      value={{
+        password,
+        language,
+        controlView,
+        setControlView,
+        hostname,
+        chip,
+        version,
+        onLogout: handleLogout,
+      }}
     >
       {children}
     </AuthContext.Provider>

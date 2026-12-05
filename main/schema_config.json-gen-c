@@ -40,6 +40,13 @@ enum language_t {
     pl
 }
 
+// Control tab layout. "advanced" is first, so configs saved before this
+// field existed keep the full view.
+enum control_view_t {
+    advanced,
+    simple
+}
+
 enum wifi_mode_t {
     ap,
     sta
@@ -82,6 +89,7 @@ enum channel_device_class_t {
 struct web_info_t {
     bool web_password_enabled;
     language_t language;
+    control_view_t control_view;
     nullable bool web_password_valid;  // present only when X-Auth header was supplied
     sstr_t hostname;
     sstr_t chip;
@@ -189,6 +197,7 @@ struct gateway_config_t {
     bool web_password_enabled;
     sstr_t web_password;   // PBKDF2 hash: base64(16-byte salt) + "$" + base64(32-byte output)
     language_t language;
+    control_view_t control_view;
     bool prometheus_enable;
     cosmo_channel_t channels[];
 }
