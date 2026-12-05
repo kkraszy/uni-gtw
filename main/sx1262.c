@@ -360,7 +360,9 @@ static esp_err_t sx1262_ops_init(const struct hardware_config_t *hw,
    *        so the timer callback can poll it to detect mid-packet hops.    */
   {
     uint8_t p[8] = {
-        0x00, 0x0A, /* GlobalIrqMask: RX_DONE (bit1) | SyncWordValid (bit3) */
+        0x00, 0x0B, /* GlobalIrqMask: TX_DONE (bit0) | RX_DONE (bit1) |
+                     * SyncWordValid (bit3). TX_DONE is only polled by
+                     * transmit(); it is not routed to DIO1.                */
         0x00, 0x02, /* DIO1IrqMask:   RX_DONE only                          */
         0x00, 0x00, /* DIO2IrqMask:   none                                   */
         0x00, 0x00, /* DIO3IrqMask:   none                                   */
@@ -518,13 +520,27 @@ static esp_err_t sx1262_ops_transmit(const uint8_t *data, uint8_t len) {
     sx1262_cmd(SX_SET_TX, p, 3);
   }
 
-  /* Wait for BUSY to go low (TX complete) — up to 500 ms */
-  int timeout = 500;
-  while (gpio_get_level(s_busy_gpio) && --timeout > 0)
-    vTaskDelay(pdMS_TO_TICKS(1));
+  /* Wait for TX_DONE. BUSY drops right after the chip accepts SetTx, not when
+   * the frame is out (a 9-byte frame at 2.4 kbps takes ~50 ms), so waiting on
+   * BUSY returned immediately: RXEN flipped back to RX mid-frame and the next
+   * SetRx/SetStandby cut the last repeat short. Poll the IRQ status instead.
+   * vTaskDelay(1) = one tick (10 ms at 100 Hz); pdMS_TO_TICKS(1) would be 0. */
+  sx1262_wait_busy();
+  bool tx_done = false;
+  int64_t deadline = esp_timer_get_time() + 200000; /* 200 ms */
+  while (esp_timer_get_time() < deadline) {
+    uint8_t irq_buf[3];
+    sx1262_read(SX_GET_IRQ_STATUS, irq_buf, 3);
+    uint16_t irq = ((uint16_t)irq_buf[1] << 8) | irq_buf[2];
+    if (irq & 0x0001) {
+      tx_done = true;
+      break;
+    }
+    vTaskDelay(1);
+  }
 
-  if (timeout == 0)
-    ESP_LOGW(TAG, "SX1262 TX timeout");
+  if (!tx_done)
+    ESP_LOGW(TAG, "SX1262 TX timeout (no TX_DONE)");
 
   /* Return RF path to RX */
   if (s_rxen_gpio >= 0)

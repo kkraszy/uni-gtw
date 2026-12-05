@@ -345,9 +345,12 @@ static esp_err_t cc1101_ops_transmit(const uint8_t *data, uint8_t len)
     cc1101_write_burst_internal(CC1101_TXFIFO, data, len);
     cc1101_strobe(CC1101_STX);
 
-    /* Wait for TX to complete (MARCSTATE leaves 0x13 = TX) */
-    for (int w = 0; w < 30; w++) {
-        vTaskDelay(pdMS_TO_TICKS(5));
+    /* Wait for TX to complete (MARCSTATE leaves 0x13 = TX), up to 200 ms.
+     * vTaskDelay(1) = one tick; pdMS_TO_TICKS(5) is 0 at 100 Hz and would
+     * not wait at all. */
+    TickType_t start = xTaskGetTickCount();
+    while (xTaskGetTickCount() - start <= pdMS_TO_TICKS(200)) {
+        vTaskDelay(1);
         if (cc1101_read_status(CC1101_MARCSTATE) != 0x13)
             break;
     }

@@ -435,25 +435,38 @@ esp_err_t channel_send_cmd(uint32_t serial, cosmo_cmd_t cmd, uint8_t extra_paylo
 
     ch->counter++;
 
-    apply_optimistic_cmd(ch, cmd);
-
-    cosmo_proto_t proto = channel_proto_to_cosmo(ch->proto);
-
-    struct cosmo_channel_t copy;
-    channel_deep_copy(&copy, ch);
+    cosmo_packet_t pkt = {
+        .proto         = channel_proto_to_cosmo(ch->proto),
+        .cmd           = cmd,
+        .serial        = ch->serial,
+        .counter       = (uint16_t)ch->counter,
+        .repeat        = 3,
+        .extra_payload = extra_payload,
+    };
     config_unlock();
 
     config_mark_dirty();
 
-    cosmo_packet_t pkt = {
-        .proto         = proto,
-        .cmd           = cmd,
-        .serial        = copy.serial,
-        .counter       = (uint16_t)copy.counter,
-        .repeat        = 3,
-        .extra_payload = extra_payload,
-    };
-    radio_request_tx(&pkt);
+    /* Queue the TX before showing an optimistic state: if the radio queue is
+     * full the command is not sent, and reporting "closing" would hide that. */
+    esp_err_t err = radio_request_tx(&pkt);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Command for serial=0x%08X not sent: %s",
+                 (unsigned)serial, esp_err_to_name(err));
+        return err;
+    }
+
+    config_lock();
+    ch = channel_find_locked(serial);
+    if (!ch) {
+        config_unlock();
+        return ESP_OK;
+    }
+    apply_optimistic_cmd(ch, cmd);
+    struct cosmo_channel_t copy;
+    channel_deep_copy(&copy, ch);
+    config_unlock();
+
     broadcast_channel_update(&copy);
     mqtt_publish_channel_update(&copy);
     cosmo_channel_t_clear(&copy);

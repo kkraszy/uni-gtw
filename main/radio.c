@@ -37,7 +37,15 @@ typedef struct {
     cosmo_packet_t   pkt;   /* populated for RADIO_EVT_TX */
 } radio_evt_t;
 
-#define RADIO_QUEUE_DEPTH 8
+/* One command takes ~1.3 s of air time (4 frames, 400 ms apart). With 8 slots
+ * a burst of 14 commands from a Home Assistant cover group overflowed the
+ * queue after ~9 commands and the rest were dropped silently. RX IRQ events
+ * share this queue too, and moving motors send feedback during the burst. */
+#define RADIO_QUEUE_DEPTH 48
+
+/* Listen between consecutive commands so motor feedback (e.g. the reply of
+ * the motor that has just been commanded) is not hidden by our next TX. */
+#define RADIO_TX_GAP_MS 250
 
 static QueueHandle_t     s_radio_queue       = NULL;
 static TaskHandle_t      s_radio_task_handle = NULL;
@@ -188,6 +196,8 @@ static void radio_do_tx(const cosmo_packet_t *pkt)
 static void radio_task(void *arg)
 {
     radio_evt_t evt;
+    TickType_t last_tx_end = 0;
+    bool       had_tx      = false;
     while (1) {
         if (xQueueReceive(s_radio_queue, &evt, portMAX_DELAY) != pdTRUE)
             continue;
@@ -196,9 +206,30 @@ static void radio_task(void *arg)
         case RADIO_EVT_RX:
             radio_handle_rx();
             break;
-        case RADIO_EVT_TX:
+        case RADIO_EVT_TX: {
+            if (had_tx) {
+                TickType_t gap     = pdMS_TO_TICKS(RADIO_TX_GAP_MS);
+                TickType_t elapsed = xTaskGetTickCount() - last_tx_end;
+                /* Handle RX events that arrive during the gap. */
+                while (elapsed < gap) {
+                    radio_evt_t rx_evt;
+                    if (xQueuePeek(s_radio_queue, &rx_evt, gap - elapsed) == pdTRUE &&
+                        rx_evt.type == RADIO_EVT_RX &&
+                        xQueueReceive(s_radio_queue, &rx_evt, 0) == pdTRUE) {
+                        radio_handle_rx();
+                    } else if (xQueuePeek(s_radio_queue, &rx_evt, 0) == pdTRUE &&
+                               rx_evt.type != RADIO_EVT_RX) {
+                        /* Next item is TX/STOP: just wait out the gap. */
+                        vTaskDelay(gap - elapsed);
+                    }
+                    elapsed = xTaskGetTickCount() - last_tx_end;
+                }
+            }
             radio_do_tx(&evt.pkt);
+            last_tx_end = xTaskGetTickCount();
+            had_tx      = true;
             break;
+        }
         case RADIO_EVT_STOP:
             ESP_LOGI(TAG, "Radio task stopping");
             if (s_stop_sem) xSemaphoreGive(s_stop_sem);
@@ -383,7 +414,11 @@ esp_err_t radio_request_tx(const cosmo_packet_t *pkt)
 {
     if (!s_initialized || !s_radio_queue) return ESP_ERR_INVALID_STATE;
     radio_evt_t evt = { .type = RADIO_EVT_TX, .pkt = *pkt };
-    if (xQueueSend(s_radio_queue, &evt, pdMS_TO_TICKS(100)) != pdTRUE)
+    if (xQueueSend(s_radio_queue, &evt, pdMS_TO_TICKS(100)) != pdTRUE) {
+        ESP_LOGW(TAG, "TX queue full, command dropped (serial=0x%08X)",
+                 (unsigned)pkt->serial);
+        gtw_console_log("RADIO: TX queue full, command dropped");
         return ESP_ERR_TIMEOUT;
+    }
     return ESP_OK;
 }
